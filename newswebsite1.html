@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MANGA NEWS PORTAL</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Noto+Serif+JP:wght@400;700;900&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+:root {
+    --ink: #0a0a0a;
+    --paper: #f5f0e8;
+    --red: #e8180f;
+    --gold: #c9a84c;
+    --panel-shadow: 8px 8px 0 #0a0a0a;
+    --gutter: clamp(16px, 4vw, 40px);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+
+body {
+    background: #0c0c0c;
+    color: var(--ink);
+    font-family: 'Space Mono', monospace;
+    line-height: 1.6;
+    min-height: 100vh;
+    overflow-x: hidden;
+    cursor: crosshair;
+}
+
+/* ═══════════════════════════════════════
+   MANGA SCAN BACKGROUND
+═══════════════════════════════════════ */
+
+.bg-stage {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.bg-row {
+    display: flex;
+    gap: 4px;
+    flex-shrink: 0;
+    will-change: transform;
+}
+
+/* Alternating directions at different speeds */
+.bg-row:nth-child(1) { animation: slideRight 55s linear infinite; }
+.bg-row:nth-child(2) { animation: slideLeft  70s linear infinite; }
+.bg-row:nth-child(3) { animation: slideRight 48s linear infinite; }
+.bg-row:nth-child(4) { animation: slideLeft  80s linear infinite; }
+.bg-row:nth-child(5) { animation: slideRight 62s linear infinite; }
+.bg-row:nth-child(6) { animation: slideLeft  45s linear infinite; }
+
+@keyframes slideRight {
+    from { transform: translateX(-50%); }
+    to   { transform: translateX(0); }
+}
+@keyframes slideLeft {
+    from { transform: translateX(0); }
+    to   { transform: translateX(-50%); }
+}
+
+.bg-tile {
+    flex-shrink: 0;
+    width: 240px;
+    height: 175px;
+    overflow: hidden;
+    position: relative;
+}
+
+.bg-tile img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    /* The key: heavy grayscale + low brightness = moody ink-wash */
+    filter: grayscale(100%) contrast(0.85) brightness(0.55) sepia(10%);
+}
+
+/* Subtle gutter shadow between tiles */
+.bg-tile::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    box-shadow: inset 0 0 0 2px rgba(0,0,0,0.7);
+    pointer-events: none;
+}
+
+/* ── Layered mood overlays ── */
+
+/* Deep radial vignette — darkest at edges */
+.bg-vignette {
+    position: fixed; inset: 0; z-index: 1; pointer-events: none;
+    background: radial-gradient(
+        ellipse 85% 75% at 50% 50%,
+        transparent 25%,
+        rgba(0,0,0,0.2) 60%,
+        rgba(0,0,0,0.58) 100%
+    );
+}
+
+/* Ink wash tint */
+.bg-tint {
+    position: fixed; inset: 0; z-index: 2; pointer-events: none;
+    background: rgba(6, 5, 4, 0.28);
+}
+
+/* Halftone dots */
+.bg-halftone {
+    position: fixed; inset: 0; z-index: 3; pointer-events: none;
+    background-image: radial-gradient(circle, rgba(255,255,255,0.016) 1px, transparent 1px);
+    background-size: 15px 15px;
+}
+
+/* Animated film grain */
+.bg-grain {
+    position: fixed; inset: 0; z-index: 4; pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)' opacity='0.06'/%3E%3C/svg%3E");
+    animation: grain 0.1s steps(1) infinite;
+}
+@keyframes grain {
+    0%  { background-position: 0 0; }
+    25% { background-position: -35px -15px; }
+    50% { background-position: 15px 35px; }
+    75% { background-position: -15px 8px; }
+}
+
+/* Very faint scanlines */
+.bg-scanlines {
+    position: fixed; inset: 0; z-index: 5; pointer-events: none;
+    background: repeating-linear-gradient(
+        to bottom,
+        transparent 0, transparent 3px,
+        rgba(0,0,0,0.07) 3px, rgba(0,0,0,0.07) 4px
+    );
+}
+
+/* ═══════════════════════════════════════
+   HEADER
+═══════════════════════════════════════ */
+
+header {
+    position: relative; z-index: 20;
+    background: rgba(7,7,7,0.95);
+    border-bottom: 4px solid var(--red);
+    backdrop-filter: blur(14px);
+    overflow: hidden;
+}
+
+.speed-lines {
+    position: absolute; inset: 0;
+    background: repeating-conic-gradient(
+        from 0deg at 50% 220%,
+        #0f0f0f 0deg 1.5deg,
+        #161616 1.5deg 3deg
+    );
+}
+
+.header-inner {
+    position: relative; z-index: 2;
+    display: grid; grid-template-rows: auto auto;
+    padding: 2.5rem var(--gutter) 1.8rem;
+    gap: 1.2rem;
+}
+
+.site-eyebrow {
+    display: flex; align-items: center; gap: 12px;
+    color: var(--red); font-size: 0.62rem;
+    letter-spacing: 0.35em; text-transform: uppercase;
+}
+.site-eyebrow::before,.site-eyebrow::after {
+    content:''; flex:1; height:1px; background:var(--red); opacity:0.4;
+}
+
+.logo-wrap { display:flex; flex-direction:column; align-items:center; }
+
+.logo-jp {
+    font-family: 'Noto Serif JP', serif; font-weight: 900;
+    font-size: clamp(0.65rem,2vw,0.95rem);
+    color: var(--gold); letter-spacing: 0.65em;
+}
+
+.logo {
+    font-family: 'Bebas Neue', cursive;
+    font-size: clamp(3.5rem,10vw,7rem);
+    color: #fff; letter-spacing: 0.08em; line-height: 0.9;
+    text-shadow: 5px 5px 0 var(--red), 10px 10px 0 rgba(232,24,15,0.22);
+    animation: logo-flicker 7s infinite;
+}
+.logo span { color: var(--red); }
+@keyframes logo-flicker {
+    0%,93%,97%,100% { opacity:1; }
+    95% { opacity:0.82; text-shadow: 6px 6px 0 var(--red), 3px -2px 0 rgba(0,180,255,0.12); }
+}
+
+nav {
+    display:flex; justify-content:center;
+    border-top:1px solid rgba(255,255,255,0.08); padding-top:1rem;
+}
+nav a {
+    color:rgba(255,255,255,0.5); text-decoration:none;
+    font-size:0.68rem; letter-spacing:0.22em; text-transform:uppercase;
+    padding:6px 22px; border-right:1px solid rgba(255,255,255,0.08);
+    transition:color 0.2s, background 0.2s;
+}
+nav a:last-child { border-right:none; }
+nav a:hover { color:#fff; background:rgba(232,24,15,0.12); }
+nav a.active { color:var(--red); }
+
+/* ═══════════════════════════════════════
+   TICKER
+═══════════════════════════════════════ */
+
+.ticker-bar {
+    position:relative; z-index:20;
+    background:var(--red); color:#fff;
+    font-size:0.62rem; letter-spacing:0.12em; text-transform:uppercase;
+    padding:7px 0; overflow:hidden; white-space:nowrap;
+    border-bottom:3px solid #000;
+}
+.ticker-track {
+    display:flex; width:max-content;
+    animation:ticker 35s linear infinite;
+}
+@keyframes ticker {
+    from { transform:translateX(0); }
+    to   { transform:translateX(-50%); }
+}
+
+/* ═══════════════════════════════════════
+   MAIN
+═══════════════════════════════════════ */
+
+main {
+    position:relative; z-index:10;
+    max-width:1100px; margin:0 auto;
+    padding:clamp(30px,6vw,70px) var(--gutter);
+}
+
+.section-label {
+    display:flex; align-items:center; gap:14px; margin-bottom:2.5rem;
+}
+.section-label span {
+    font-family:'Bebas Neue',cursive; font-size:0.88rem;
+    letter-spacing:0.28em; color:rgba(255,255,255,0.5);
+}
+.section-label::before { content:''; width:28px; height:3px; background:var(--red); }
+.section-label::after  { content:''; flex:1; height:1px; background:rgba(255,255,255,0.1); }
+
+#loading {
+    text-align:center; padding:60px;
+    font-family:'Bebas Neue',cursive; font-size:1.4rem;
+    letter-spacing:0.3em; color:rgba(255,255,255,0.3);
+}
+#loading::after {
+    content:''; display:inline-block; width:6px; height:6px;
+    background:var(--red); border-radius:50%; margin-left:8px;
+    animation:blink 1s infinite; vertical-align:middle;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+/* ═══════════════════════════════════════
+   POST CARDS
+═══════════════════════════════════════ */
+
+#posts-container { display:grid; gap:40px; }
+
+.post-card {
+    position:relative;
+    background:rgba(245,240,232,0.97);
+    border:3px solid var(--ink);
+    box-shadow: var(--panel-shadow), 0 24px 70px rgba(0,0,0,0.75);
+    overflow:hidden;
+    animation:card-in 0.6s cubic-bezier(0.16,1,0.3,1) both;
+    transition:transform 0.3s cubic-bezier(0.16,1,0.3,1), box-shadow 0.3s;
+}
+.post-card:nth-child(odd)  { transform:rotate(-0.35deg); }
+.post-card:nth-child(even) { transform:rotate(0.25deg); }
+.post-card:hover {
+    transform:rotate(0deg) translateY(-5px) !important;
+    box-shadow:16px 16px 0 var(--ink), 0 32px 90px rgba(0,0,0,0.85);
+    z-index:10;
+}
+@keyframes card-in {
+    from { opacity:0; transform:translateY(24px) rotate(-1deg); }
+    to   { opacity:1; }
+}
+.post-card:nth-child(1){animation-delay:.05s}
+.post-card:nth-child(2){animation-delay:.15s}
+.post-card:nth-child(3){animation-delay:.25s}
+.post-card:nth-child(4){animation-delay:.35s}
+.post-card:nth-child(5){animation-delay:.45s}
+
+.post-card::before { content:''; display:block; height:5px; background:var(--red); }
+.post-card::after {
+    content:attr(data-num); position:absolute; top:12px; right:14px;
+    font-family:'Bebas Neue',cursive; font-size:3rem;
+    color:var(--ink); opacity:0.04; pointer-events:none; letter-spacing:-2px;
+}
+
+.post-inner { padding:28px 30px 32px; }
+
+.post-image-wrap {
+    position:relative; overflow:hidden;
+    border-bottom:3px solid var(--ink); max-height:340px;
+}
+.post-image-wrap img {
+    width:100%; height:100%; object-fit:cover; display:block;
+    filter:grayscale(80%) contrast(115%);
+    transition:filter 0.4s, transform 0.5s;
+}
+.post-card:hover .post-image-wrap img {
+    filter:grayscale(30%) contrast(110%); transform:scale(1.02);
+}
+
+.post-meta { display:flex; align-items:center; gap:12px; margin-bottom:14px; flex-wrap:wrap; }
+.post-meta .tag {
+    font-size:0.6rem; letter-spacing:0.2em; text-transform:uppercase;
+    background:var(--red); color:#fff; padding:3px 8px; font-weight:700;
+}
+.post-date { font-size:0.65rem; color:var(--ink); opacity:0.45; font-style:italic; }
+
+.post-title {
+    font-family:'Bebas Neue',cursive;
+    font-size:clamp(1.6rem,4vw,2.4rem);
+    line-height:1.05; letter-spacing:0.04em; text-transform:uppercase; color:var(--ink);
+}
+.post-title-wrap { margin-bottom:18px; padding-bottom:16px; border-bottom:1px dashed rgba(0,0,0,0.15); }
+
+.post-content {
+    font-size:0.875rem; line-height:1.75; color:#222;
+    white-space:pre-wrap; font-family:'Noto Serif JP',serif;
+}
+.post-content a { color:var(--red); text-decoration:none; border-bottom:1px solid currentColor; }
+.post-content a:hover { opacity:0.65; }
+
+.panel-gutter {
+    display:flex; align-items:center; justify-content:center; gap:8px;
+    padding:10px; background:var(--ink); color:rgba(255,255,255,0.18);
+    font-family:'Bebas Neue',cursive; font-size:0.58rem; letter-spacing:0.42em;
+}
+
+.empty-state { text-align:center; padding:80px 20px; border:2px dashed rgba(255,255,255,0.1); }
+.empty-state h3 {
+    font-family:'Bebas Neue',cursive; font-size:2rem;
+    letter-spacing:0.2em; color:rgba(255,255,255,0.25); margin-bottom:8px;
+}
+.empty-state p { font-size:0.75rem; color:rgba(255,255,255,0.25); }
+
+/* ═══════════════════════════════════════
+   FOOTER
+═══════════════════════════════════════ */
+
+footer {
+    background:rgba(5,5,5,0.97); color:rgba(255,255,255,0.4);
+    border-top:4px solid var(--red);
+    padding:3rem var(--gutter) 2rem;
+    display:grid; grid-template-columns:1fr auto;
+    align-items:end; gap:20px;
+    position:relative; z-index:20;
+    backdrop-filter:blur(12px);
+}
+.footer-brand { font-family:'Bebas Neue',cursive; font-size:1.2rem; color:#fff; letter-spacing:0.3em; margin-bottom:6px; }
+.footer-copy  { font-size:0.6rem; letter-spacing:0.15em; text-transform:uppercase; }
+.footer-btn {
+    background:transparent; color:rgba(255,255,255,0.35);
+    border:1px solid rgba(255,255,255,0.12);
+    padding:8px 18px; font-family:'Space Mono',monospace;
+    font-size:0.65rem; letter-spacing:0.15em; text-transform:uppercase;
+    cursor:pointer; transition:all 0.2s;
+}
+.footer-btn:hover { background:var(--red); color:#fff; border-color:var(--red); }
+
+/* ═══════════════════════════════════════
+   MODAL
+═══════════════════════════════════════ */
+
+.modal {
+    display:none; position:fixed; z-index:10000; inset:0;
+    background:rgba(3,3,3,0.92); backdrop-filter:blur(10px);
+    justify-content:center; align-items:center; padding:var(--gutter);
+}
+.modal-content {
+    background:var(--paper); border:3px solid var(--ink);
+    box-shadow:12px 12px 0 var(--ink);
+    width:100%; max-width:480px; position:relative;
+    animation:modal-in 0.3s cubic-bezier(0.16,1,0.3,1); overflow:hidden;
+}
+@keyframes modal-in {
+    from { opacity:0; transform:scale(0.92) translateY(20px); }
+    to   { opacity:1; transform:none; }
+}
+.modal-content::before { content:''; display:block; height:5px; background:var(--red); }
+.modal-body { padding:28px; }
+.modal-title { font-family:'Bebas Neue',cursive; font-size:1.8rem; letter-spacing:0.15em; margin-bottom:24px; text-align:center; }
+.close-modal { position:absolute; top:16px; right:18px; font-size:1.1rem; cursor:pointer; color:rgba(255,255,255,0.55); z-index:2; transition:color 0.2s; }
+.close-modal:hover { color:#fff; }
+
+.form-group { margin-bottom:18px; }
+label { display:block; font-size:0.65rem; letter-spacing:0.2em; text-transform:uppercase; margin-bottom:6px; opacity:0.55; }
+input[type="text"],input[type="password"],textarea {
+    width:100%; padding:11px 13px; border:2px solid rgba(0,0,0,0.18);
+    background:#fff; font-family:'Space Mono',monospace; font-size:0.85rem;
+    color:var(--ink); outline:none; transition:border-color 0.2s;
+}
+input:focus,textarea:focus { border-color:var(--red); }
+textarea { height:140px; resize:vertical; }
+
+.btn {
+    width:100%; background:var(--ink); color:#fff; border:2px solid var(--ink);
+    padding:12px 20px; font-family:'Bebas Neue',cursive; font-size:1.1rem;
+    letter-spacing:0.2em; cursor:pointer; transition:background 0.2s,color 0.2s;
+}
+.btn:hover { background:var(--red); border-color:var(--red); }
+.login-error { color:var(--red); font-size:0.7rem; text-align:center; margin-top:10px; letter-spacing:0.1em; display:none; }
+.publish-success { color:#2a7a2a; font-size:0.7rem; text-align:center; margin-top:10px; letter-spacing:0.1em; display:none; }
+.hidden { display:none!important; }
+
+.scroll-bar { position:fixed; top:0; left:0; height:3px; background:var(--red); z-index:99999; width:0%; transition:width 0.1s linear; }
+
+@media(max-width:600px){
+    footer { grid-template-columns:1fr; text-align:center; }
+    .footer-btn { width:100%; }
+    .post-inner { padding:20px; }
+    .bg-tile { width:160px; height:120px; }
+}
+</style>
+</head>
+<body>
+
+<div class="scroll-bar" id="scroll-bar"></div>
+
+<!-- ═══ BACKGROUND ═══ -->
+<div class="bg-stage" id="bg-stage" aria-hidden="true"></div>
+<div class="bg-vignette"></div>
+<div class="bg-tint"></div>
+<div class="bg-halftone"></div>
+<div class="bg-grain"></div>
+<div class="bg-scanlines"></div>
+
+<!-- ═══ HEADER ═══ -->
+<header>
+    <div class="speed-lines"></div>
+    <div class="header-inner">
+        <div class="site-eyebrow">Breaking · Latest · Now</div>
+        <div class="logo-wrap">
+            <div class="logo-jp">マンガ ニュース ポータル</div>
+            <div class="logo">GEN-<span>MAGNUM</span></div>
+        </div>
+        <nav>
+            <a href="#" onclick="window.location.reload();return false;" class="active">HOME</a>
+            <a href="#" onclick="alert('Single Page Manga News Portal');return false;">ABOUT</a>
+        </nav>
+    </div>
+</header>
+
+<!-- ═══ TICKER ═══ -->
+<div class="ticker-bar" aria-hidden="true">
+    <div class="ticker-track">
+        <span>◈ BREAKING NEWS &nbsp;&nbsp; ◈ LATEST MANGA UPDATES &nbsp;&nbsp; ◈ STAY INFORMED &nbsp;&nbsp; ◈ READ TODAY'S POSTS &nbsp;&nbsp; ◈ MORE STORIES INCOMING &nbsp;&nbsp; ◈ ONE PIECE CHAPTER DROPS &nbsp;&nbsp; ◈ JUJUTSU KAISEN LATEST ARC &nbsp;&nbsp; ◈ CHAINSAW MAN CONTINUES &nbsp;&nbsp; ◈ DEMON SLAYER ANNIVERSARY &nbsp;&nbsp; ◈ BREAKING NEWS &nbsp;&nbsp; ◈ LATEST MANGA UPDATES &nbsp;&nbsp; ◈ STAY INFORMED &nbsp;&nbsp; ◈ READ TODAY'S POSTS &nbsp;&nbsp; ◈ MORE STORIES INCOMING &nbsp;&nbsp; ◈ ONE PIECE CHAPTER DROPS &nbsp;&nbsp; ◈ JUJUTSU KAISEN LATEST ARC &nbsp;&nbsp; ◈ CHAINSAW MAN CONTINUES &nbsp;&nbsp; ◈ DEMON SLAYER ANNIVERSARY &nbsp;&nbsp;</span>
+    </div>
+</div>
+
+<!-- ═══ MAIN ═══ -->
+<main>
+    <div class="section-label"><span>Latest Stories</span></div>
+    <div id="loading">Loading latest news</div>
+    <div id="posts-container"></div>
+</main>
+
+<!-- ═══ FOOTER ═══ -->
+<footer>
+    <div>
+        <div class="footer-brand">Manga News Portal</div>
+        <div class="footer-copy">&copy; 2026 — All Rights Reserved</div>
+    </div>
+    <button class="footer-btn" id="admin-btn">⟶ Admin</button>
+</footer>
+
+<!-- ═══ MODAL ═══ -->
+<div id="admin-modal" class="modal" role="dialog" aria-modal="true">
+    <div class="modal-content">
+        <span class="close-modal" id="close-modal" aria-label="Close">✕</span>
+        <div class="modal-body">
+            <h2 class="modal-title">Admin Panel</h2>
+            <div id="auth-section">
+                <div class="form-group">
+                    <label>Password</label>
+                    <input type="password" id="admin-pass" placeholder="Enter password…">
+                </div>
+                <button class="btn" id="login-btn">Enter</button>
+                <p class="login-error" id="login-error">✕ Incorrect password</p>
+            </div>
+            <div id="editor-section" class="hidden">
+                <div class="form-group">
+                    <label>Post Title</label>
+                    <input type="text" id="post-title" placeholder="Headline…">
+                </div>
+                <div class="form-group">
+                    <label>Content</label>
+                    <textarea id="post-content" placeholder="Write your story…"></textarea>
+                </div>
+                <button class="btn" id="publish-btn">Publish Story</button>
+                <p class="publish-success" id="publish-status">✓ Published successfully!</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+/* ═══════════════════════════════════════
+   BACKGROUND — real photo tiles from Lorem Picsum
+   Curated IDs: dramatic, architectural, moody landscapes
+   CSS crushes them to near-invisible ink-wash panels
+═══════════════════════════════════════ */
+const IMG_IDS = [
+    1031,1036,1043,1050,1058,1069,1074,1080,
+    237,244,249,287,326,338,358,412,
+    453,582,593,634,669,735,781,823,859,883,
+    10,20,40,50,60,70,80,90,100,110,120
+];
+
+function shuffle(arr, seed) {
+    const a = [...arr];
+    let s = seed >>> 0;
+    for (let i = a.length - 1; i > 0; i--) {
+        s = Math.imul(s ^ s >>> 15, 1 | s);
+        s ^= s + Math.imul(s ^ s >>> 7, 61 | s);
+        const j = (s >>> 0) % (i + 1);
+        [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+}
+
+function buildBg() {
+    const stage = document.getElementById('bg-stage');
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const TW = 240, TH = 175, GAP = 4;
+
+    // Number of rows to cover viewport height
+    const rowCount = Math.ceil(vh / (TH + GAP)) + 1;
+    // Tiles needed per half (duplicated for seamless scroll)
+    const tilesPerHalf = Math.ceil(vw * 1.5 / (TW + GAP)) + 4;
+
+    for (let r = 0; r < rowCount; r++) {
+        const row = document.createElement('div');
+        row.className = 'bg-row';
+
+        const order = shuffle(IMG_IDS, r * 17 + 3);
+        const pool = [];
+        while (pool.length < tilesPerHalf * 2) pool.push(...order);
+        const tiles = pool.slice(0, tilesPerHalf * 2);
+
+        tiles.forEach(id => {
+            const tile = document.createElement('div');
+            tile.className = 'bg-tile';
+            const img = document.createElement('img');
+            img.src = `https://picsum.photos/id/${id}/${TW}/${TH}`;
+            img.alt = '';
+            img.loading = 'lazy';
+            img.decoding = 'async';
+            tile.appendChild(img);
+            row.appendChild(tile);
+        });
+
+        stage.appendChild(row);
+    }
+}
+
+buildBg();
+
+window.addEventListener('scroll', () => {
+    const pct = window.scrollY / (document.body.scrollHeight - window.innerHeight) * 100;
+    document.getElementById('scroll-bar').style.width = pct + '%';
+}, { passive: true });
+</script>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+import { getDatabase, ref, push, onValue } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+
+const firebaseConfig = {
+    apiKey: "AIzaSyBowlini4i1rbGAhjBNc2oC_oqSb2F_WBI",
+    authDomain: "news-website-da961.firebaseapp.com",
+    databaseURL: "https://news-website-da961-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "news-website-da961",
+    storageBucket: "news-website-da961.firebasestorage.app",
+    messagingSenderId: "1030034118197",
+    appId: "1:1030034118197:web:1489f680c995f31380037c"
+};
+
+const app = initializeApp(firebaseConfig);
+const db  = getDatabase(app);
+const postsRef = ref(db, 'posts');
+const ADMIN_PASS = "yourpassword";
+
+const postsContainer = document.getElementById('posts-container');
+const loadingDiv     = document.getElementById('loading');
+const modal          = document.getElementById('admin-modal');
+const adminBtn       = document.getElementById('admin-btn');
+const closeModalBtn  = document.getElementById('close-modal');
+const loginBtn       = document.getElementById('login-btn');
+const passInput      = document.getElementById('admin-pass');
+const authSection    = document.getElementById('auth-section');
+const editorSection  = document.getElementById('editor-section');
+const loginError     = document.getElementById('login-error');
+const publishBtn     = document.getElementById('publish-btn');
+const titleInput     = document.getElementById('post-title');
+const contentInput   = document.getElementById('post-content');
+const publishStatus  = document.getElementById('publish-status');
+
+function escapeHtml(t) {
+    if (!t) return "";
+    return t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+            .replace(/"/g,"&quot;").replace(/'/g,"&#039;");
+}
+function formatContent(text) {
+    if (!text) return "";
+    return escapeHtml(text).replace(/(https?:\/\/[^\s]+)/g,
+        url => `<a href="${url}" target="_blank" rel="noopener">${url}</a>`);
+}
+
+onValue(postsRef, (snapshot) => {
+    postsContainer.innerHTML = "";
+    loadingDiv.style.display = "none";
+    const data = snapshot.val();
+    if (!data) {
+        postsContainer.innerHTML = `<div class="empty-state"><h3>No stories yet</h3><p>Check back soon — new chapters incoming.</p></div>`;
+        return;
+    }
+    const posts = Object.keys(data).map(k=>({id:k,...data[k]})).sort((a,b)=>(b.timestamp||0)-(a.timestamp||0));
+    posts.forEach((post,i) => {
+        const el = document.createElement('div');
+        el.classList.add('post-card');
+        el.setAttribute('data-num', String(i+1).padStart(2,'0'));
+        el.style.animationDelay = `${i*0.1}s`;
+        el.innerHTML = `
+            ${post.image?`<div class="post-image-wrap"><img src="${escapeHtml(post.image)}" alt="${escapeHtml(post.title)}" loading="lazy"></div>`:''}
+            <div class="post-inner">
+                <div class="post-meta"><span class="tag">Breaking</span><span class="post-date">${escapeHtml(post.date||'')}</span></div>
+                <div class="post-title-wrap"><h2 class="post-title">${escapeHtml(post.title)}</h2></div>
+                <div class="post-content">${formatContent(post.content)}</div>
+            </div>
+            <div class="panel-gutter">◈ &nbsp; END OF PANEL &nbsp; ◈</div>`;
+        postsContainer.appendChild(el);
+    });
+});
+
+publishBtn.addEventListener('click', () => {
+    const title = titleInput.value.trim(), content = contentInput.value.trim();
+    if (!title||!content) { alert("Please fill in both fields."); return; }
+    const dateString = new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'});
+    publishBtn.textContent = 'Publishing…'; publishBtn.disabled = true;
+    push(postsRef,{title,content,date:dateString,timestamp:Date.now()})
+        .then(()=>{
+            titleInput.value=""; contentInput.value="";
+            publishStatus.style.display="block";
+            publishBtn.textContent='Publish Story'; publishBtn.disabled=false;
+            setTimeout(()=>{ publishStatus.style.display="none"; modal.style.display="none"; },1600);
+        })
+        .catch(()=>{ publishBtn.textContent='Publish Story'; publishBtn.disabled=false; alert("Failed to publish. Try again."); });
+});
+
+adminBtn.onclick      = () => { modal.style.display="flex"; };
+closeModalBtn.onclick = () => { modal.style.display="none"; };
+window.addEventListener('click',   e=>{ if(e.target===modal) modal.style.display="none"; });
+window.addEventListener('keydown', e=>{ if(e.key==='Escape') modal.style.display="none"; });
+loginBtn.onclick = () => {
+    if(passInput.value===ADMIN_PASS){ authSection.classList.add('hidden'); editorSection.classList.remove('hidden'); loginError.style.display="none"; }
+    else { loginError.style.display="block"; passInput.value=""; passInput.focus(); }
+};
+passInput.addEventListener('keydown', e=>{ if(e.key==='Enter') loginBtn.click(); });
+</script>
+</body>
+</html>
